@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { AUDIO_EXTENSIONS } from './catalog.mjs';
-import { log, readState, writeState } from './state.mjs';
+import { log, updateState } from './state.mjs';
 
 const PLAY_PS1 = path.join(path.dirname(fileURLToPath(import.meta.url)), 'play.ps1');
 const LOCK_TTL_MS = 20000;
@@ -33,12 +33,13 @@ export function pickSound(home, event, cfg) {
     .filter((n) => !muted.has(n))
     .map((n) => path.join(dir, n));
   if (files.length > 0) {
-    const state = readState(home);
-    const last = state.lastFile?.[event];
-    const choices = files.length > 1 ? files.filter((f) => f !== last) : files;
-    const file = pick(choices);
-    state.lastFile = { ...(state.lastFile ?? {}), [event]: file };
-    writeState(home, state);
+    let file;
+    updateState(home, (state) => {
+      const last = state.lastFile?.[event];
+      const choices = files.length > 1 ? files.filter((f) => f !== last) : files;
+      file = pick(choices);
+      state.lastFile = { ...(state.lastFile ?? {}), [event]: file };
+    });
     return { file };
   }
   const phrases = cfg.events[event]?.phrases ?? [];

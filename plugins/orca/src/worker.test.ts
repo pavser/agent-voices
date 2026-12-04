@@ -1,5 +1,5 @@
 // @ts-nocheck Node APIs are used directly; Orca runs this test in Node.
-import { assert, mountWorker, test } from 'orca/testing'
+import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -41,5 +41,17 @@ test('the settings panel reads and changes settings through the worker', async (
   assert.equal(s.events.length, 31)
   const changed = await worker.request('update', { patch: { events: { done: { volume: 0.3 } } } })
   assert.equal(changed.events.find((e) => e.key === 'done').volume, 0.3)
+  await worker.deactivate()
+})
+
+test('a pane that vanished while busy does not stop all_done once Orca says nothing works', async () => {
+  const host = mockHost({ results: { 'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'w1', path: 'C:/w1', branch: 'b', hostId: 'local', status: { state: 'done', unread: false, terminalCount: 1, lastActivityAt: null } }], truncated: false } } })
+  const worker = await mountWorker(main, { host })
+  const status = (paneKey, state, extra = {}) => worker.emit('agent.status.changed', { workspaceId: null, paneKey, state, receivedAt: Date.now(), ...extra })
+  await status('a', 'working')
+  await status('ghost', 'working')
+  await status('a', 'done', { mainAgent: { state: 'done', outcome: 'success', stateStartedAt: Date.now() } })
+  await sleep(1500)
+  assert.match(logText(), /orca all_done/)
   await worker.deactivate()
 })

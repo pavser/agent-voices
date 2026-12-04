@@ -1,6 +1,6 @@
 {
   "name": "agent-voices",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Звуки и голоса на события агента (закончил, ждёт тебя, лимит, коммит, тесты и ещё 25) и панель настроек /voices",
   "author": {
     "name": "agent-voices"

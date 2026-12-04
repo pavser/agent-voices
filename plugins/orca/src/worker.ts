@@ -38,9 +38,25 @@ export default function activate(orca: OrcaWorkerApi): void {
     )
   }
 
-  orca.events.on('agent.status.changed', (p) => say(tracker.onStatus(p), p.paneKey))
+  // A done while other panes still look busy: they may have vanished (a closed tab). Ask Orca
+  // whether any workspace still works; if none does, this was everybody's last done.
+  const settle = async (event: string | null): Promise<string | null> => {
+    if (event !== 'done' || tracker.busyCount() === 0 || !tracker.hadCrowd() || !orca.host.has('workspace.list')) return event
+    try {
+      const { workspaces } = await orca.host.call('workspace.list', { includeStatus: true })
+      const someoneWorks = workspaces.some((w) => w.status?.state === 'working' || w.status?.state === 'permission')
+      return someoneWorks ? event : (tracker.settleIfIdle() ?? event)
+    } catch {
+      return event
+    }
+  }
+
+  orca.events.on('agent.status.changed', async (p) => say(await settle(tracker.onStatus(p)), p.paneKey))
   orca.events.on('workspace.created', (p) => say('workspace_new', p.workspaceId))
-  orca.events.on('workspace.removed', (p) => say('workspace_gone', p.workspaceId))
+  orca.events.on('workspace.removed', (p) => {
+    tracker.forgetWorkspace(p.workspaceId)
+    say('workspace_gone', p.workspaceId)
+  })
 
   orca.hooks.on('agent.launch.before', (e) => {
     if (!HAS_OWN_HOOKS.has(String(e.agent).toLowerCase())) say('ready', e.terminalId ?? e.agent)

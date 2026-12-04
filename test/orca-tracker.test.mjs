@@ -43,3 +43,39 @@ test('garbage payloads are ignored', () => {
   assert.equal(t.onStatus({}), null);
   assert.equal(t.onStatus(null), null);
 });
+
+test('a workspace removed while its agent worked no longer blocks all_done', () => {
+  const t = createOrcaTracker();
+  t.onStatus({ paneKey: 'a', state: 'working', workspaceId: 'w1' });
+  t.onStatus({ paneKey: 'b', state: 'working', workspaceId: 'w2' });
+  t.onStatus({ paneKey: 'c', state: 'working', workspaceId: 'w3' });
+  t.forgetWorkspace('w3');
+  assert.equal(t.onStatus({ paneKey: 'a', state: 'done', workspaceId: 'w1', mainAgent: { state: 'done', outcome: 'success' } }), 'done');
+  assert.equal(t.onStatus({ paneKey: 'b', state: 'done', workspaceId: 'w2', mainAgent: { state: 'done', outcome: 'success' } }), 'all_done');
+});
+
+test('a pane silent for longer than the stale limit stops counting as busy', () => {
+  const t = createOrcaTracker({ staleMs: 60_000 });
+  t.onStatus({ paneKey: 'gone', state: 'working' }, 0);
+  t.onStatus({ paneKey: 'a', state: 'working' }, 70_000);
+  t.onStatus({ paneKey: 'b', state: 'working' }, 71_000);
+  assert.equal(t.onStatus({ paneKey: 'a', state: 'done' }, 90_000), 'done');
+  assert.equal(t.onStatus({ paneKey: 'b', state: 'done' }, 91_000), 'all_done');
+});
+
+test('done while other panes look busy: settleIfIdle turns it into all_done once Orca says nothing works', () => {
+  const t = createOrcaTracker();
+  t.onStatus({ paneKey: 'a', state: 'working' });
+  t.onStatus({ paneKey: 'ghost', state: 'working' });
+  assert.equal(t.onStatus({ paneKey: 'a', state: 'done' }), 'done');
+  assert.equal(t.busyCount(), 1);
+  assert.equal(t.settleIfIdle(), 'all_done');
+  assert.equal(t.busyCount(), 0);
+  assert.equal(t.settleIfIdle(), null);
+});
+
+test('an agent quiet for longer than the stale limit still gets its done', () => {
+  const t = createOrcaTracker({ staleMs: 60_000 });
+  t.onStatus({ paneKey: 'long', state: 'working' }, 0);
+  assert.equal(t.onStatus({ paneKey: 'long', state: 'done' }, 7 * 3600 * 1000), 'done');
+});

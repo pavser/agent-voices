@@ -114,7 +114,49 @@ export function writeState(home, state) {
   }
 }
 
-// Atomic "first one wins" across processes: the claim file holds the time it was taken.
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const LOCK_STALE_MS = 2000;
+
+// Runs fn while holding a short cross-process lock file. Locks are released at once; one older than
+// 2 s belongs to a crashed process and is taken over. After 2 s of waiting fn runs anyway, so a sound
+// is never held up for long.
+export function withLock(file, fn) {
+  const mine = `${process.pid}.${Math.random().toString(36).slice(2)}`;
+  const deadline = Date.now() + LOCK_STALE_MS;
+  let locked = false;
+  while (!locked && Date.now() < deadline) {
+    try {
+      locked = createExclusive(file, mine);
+    } catch {
+      break;
+    }
+    if (!locked) {
+      const taken = readStamp(file);
+      if (taken !== null && Date.now() - taken > LOCK_STALE_MS) fs.rmSync(file, { force: true });
+      else pause(3);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    if (locked) {
+      try {
+        if (fs.readFileSync(file, 'utf8') === mine) fs.rmSync(file, { force: true });
+      } catch {}
+    }
+  }
+}
+
+// Read, change and write state.json as one step across processes. fn mutates the state or returns a new one.
+export function updateState(home, fn) {
+  return withLock(path.join(stateDir(home), 'state.lock'), () => {
+    const state = readState(home);
+    const next = fn(state) ?? state;
+    writeState(home, next);
+    return next;
+  });
+}
+
 // Creates `file` holding `content` only if it does not exist, and never as a half-written file:
 // the content goes to a private temp file first, then a hard link publishes it atomically.
 export function createExclusive(file, content) {
@@ -141,33 +183,16 @@ export function readStamp(file) {
   }
 }
 
-// Atomic "first one wins" across processes: the claim file holds the time it was taken.
-// A stale claim is moved aside with rename; whoever moved a fresh one by mistake puts it back.
+// "First one wins" across processes: the claim file holds the time it was taken, and checking and
+// taking it happen under one lock, so exactly one caller wins a free or stale claim.
 export function claim(home, key, windowMs, now = Date.now()) {
   const file = path.join(stateDir(home), `${key}.claim`);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      if (createExclusive(file, String(now))) return true;
-    } catch {
-      return true;
-    }
+  return withLock(`${file}.lock`, () => {
     const taken = readStamp(file);
     if (taken !== null && now - taken < windowMs) return false;
-    const aside = `${file}.${process.pid}.${attempt}.old`;
-    try {
-      fs.renameSync(file, aside);
-    } catch {
-      continue;
-    }
-    const moved = readStamp(aside);
-    if (moved !== null && now - moved < windowMs) {
-      try {
-        fs.linkSync(aside, file);
-      } catch {}
-      fs.rmSync(aside, { force: true });
-      return false;
-    }
-    fs.rmSync(aside, { force: true });
-  }
-  return false;
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, String(now));
+    fs.renameSync(tmp, file);
+    return true;
+  });
 }

@@ -157,3 +157,34 @@ test('the same prompt reported twice (hook + Orca) counts once toward annoyed', 
   assert.ok(!got.includes('annoyed'), got.join(','));
   assert.equal(at(80, 'claude'), 'annoyed');
 });
+
+test('state.json: concurrent updates from many processes are all kept', async () => {
+  const { spawn } = await import('node:child_process');
+  const { readState } = await import('../core/state.mjs');
+  const fixture = new URL('./fixtures/state-add.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const home = tmpHome();
+  const startAt = Date.now() + 700;
+  const ids = Array.from({ length: 8 }, (_, i) => `p${i}`);
+  await Promise.all(ids.map((id) => new Promise((resolve) => spawn(process.execPath, [fixture, home, id, String(startAt)]).on('exit', resolve))));
+  assert.deepEqual(Object.keys(readState(home).keys ?? {}).sort(), ids);
+});
+
+test('state.json: sessions older than a day are dropped on the next prompt', async () => {
+  const { readState, writeState } = await import('../core/state.mjs');
+  const home = tmpHome();
+  const cfg = loadConfig(home);
+  writeState(home, { sessions: { old: DAY - 25 * 3600 * S, recent: DAY - 3600 * S } });
+  decide('prompt', { source: 'claude', sessionKey: 'now', now: DAY }, cfg, home);
+  assert.deepEqual(Object.keys(readState(home).sessions).sort(), ['now', 'recent']);
+});
+
+test('night window that crosses midnight: once per night, evening and after-midnight are the same night', () => {
+  const home = tmpHome();
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ night: { fromHour: 22, toHour: 5 } }));
+  const cfg = loadConfig(home);
+  const at = (d, h, m) => decide('prompt', { source: 'claude', sessionKey: 's', now: new Date(2026, 11, d, h, m).getTime() }, cfg, home);
+  assert.equal(at(5, 21, 0), 'prompt');
+  assert.equal(at(5, 23, 0), 'night');
+  assert.equal(at(6, 1, 0), 'prompt');
+  assert.equal(at(6, 22, 30), 'night');
+});

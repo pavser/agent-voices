@@ -1,53 +1,60 @@
 // From "this happened" to "say this": substitutions, cooldowns, de-duplication, playback.
 import { PRIORITY_WAIT_MS } from './catalog.mjs';
 import { pickSound, play } from './player.mjs';
-import { claim, homeDir, loadConfig, log, readState, writeState } from './state.mjs';
+import { claim, homeDir, loadConfig, log, updateState } from './state.mjs';
 
 const ENDS_WORK = new Set(['done', 'limit', 'auth', 'error', 'interrupt']);
+const SESSION_TTL_MS = 24 * 3600 * 1000;
 
-const localDay = (now) => {
-  const d = new Date(now);
+const localDay = (time) => {
+  const d = new Date(time);
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
 const enabled = (cfg, key) => cfg.events[key] && cfg.events[key].enabled !== false;
 
+// Which night `now` belongs to, or null outside the window. A window across midnight (22 to 5)
+// is one night: its hours after midnight count as the evening before.
+export function nightOf(now, { fromHour = 0, toHour = 5 } = {}) {
+  const hour = new Date(now).getHours();
+  if (fromHour <= toHour) return hour >= fromHour && hour < toHour ? localDay(now) : null;
+  if (hour >= fromHour) return localDay(now);
+  if (hour < toHour) return localDay(now - 24 * 3600 * 1000);
+  return null;
+}
+
 function substitute(event, ctx, cfg, home) {
   const { now, sessionKey = 'default' } = ctx;
   if (event === 'prompt') {
-    const state = readState(home);
-    state.sessions = { ...(state.sessions ?? {}), [sessionKey]: now };
-    const windowMs = (cfg.annoyed?.windowSec ?? 120) * 1000;
-    let prompts = (state.prompts ?? []).filter((t) => now - t < windowMs);
-    // The same prompt can arrive twice (a Claude hook and Orca's status); count it once.
-    const sameAsLast = prompts.length > 0 && now - prompts[prompts.length - 1] < (cfg.groupWindowSec ?? 4) * 1000;
-    if (sameAsLast) {
-      state.prompts = prompts;
-      writeState(home, state);
-      return 'prompt';
-    }
-    prompts.push(now);
     let result = 'prompt';
-    if (prompts.length >= (cfg.annoyed?.prompts ?? 5) && enabled(cfg, 'annoyed')) {
-      result = 'annoyed';
-      prompts = [];
-    } else {
-      const hour = new Date(now).getHours();
-      const { fromHour = 0, toHour = 5 } = cfg.night ?? {};
-      if (hour >= fromHour && hour < toHour && state.lastNight !== localDay(now) && enabled(cfg, 'night')) {
-        result = 'night';
-        state.lastNight = localDay(now);
+    updateState(home, (state) => {
+      const sessions = Object.fromEntries(Object.entries(state.sessions ?? {}).filter(([, t]) => now - t < SESSION_TTL_MS));
+      state.sessions = { ...sessions, [sessionKey]: now };
+      const windowMs = (cfg.annoyed?.windowSec ?? 120) * 1000;
+      let prompts = (state.prompts ?? []).filter((t) => now - t < windowMs);
+      // The same prompt can arrive twice (a Claude hook and Orca's status); count it once.
+      const sameAsLast = prompts.length > 0 && now - prompts[prompts.length - 1] < (cfg.groupWindowSec ?? 4) * 1000;
+      if (!sameAsLast) {
+        prompts.push(now);
+        const night = nightOf(now, cfg.night);
+        if (prompts.length >= (cfg.annoyed?.prompts ?? 5) && enabled(cfg, 'annoyed')) {
+          result = 'annoyed';
+          prompts = [];
+        } else if (night && state.lastNight !== night && enabled(cfg, 'night')) {
+          result = 'night';
+          state.lastNight = night;
+        }
       }
-    }
-    state.prompts = prompts;
-    writeState(home, state);
+      state.prompts = prompts;
+    });
     return result;
   }
   if (ENDS_WORK.has(event)) {
-    const state = readState(home);
-    const started = state.sessions?.[sessionKey];
+    let started;
+    updateState(home, (state) => {
+      started = state.sessions?.[sessionKey];
+      if (started !== undefined) delete state.sessions[sessionKey];
+    });
     if (started === undefined) return event;
-    delete state.sessions[sessionKey];
-    writeState(home, state);
     const long = now - started >= (cfg.doneLongSec ?? 300) * 1000;
     if (event === 'done' && long && enabled(cfg, 'done_long')) return 'done_long';
   }
