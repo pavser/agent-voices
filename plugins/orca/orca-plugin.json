@@ -1,0 +1,71 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-voices",
+  "name": "Agent Voices",
+  "version": "1.0.0",
+  "description": "Звуки и голоса на события агентов: взял задачу, ждёт тебя, закончил, ошибка, все закончили, коммит, тесты. Панель настроек звуков и громкости.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:read"
+    }
+  ],
+  "contributes": {
+    "events": [
+      {
+        "on": "agent.status.changed"
+      },
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before",
+        "onError": "pass"
+      },
+      {
+        "event": "agent.tool.before",
+        "onError": "pass"
+      },
+      {
+        "event": "agent.tool.after",
+        "onError": "pass"
+      }
+    ],
+    "commands": [
+      {
+        "id": "agent-voices.test",
+        "title": "Agent Voices: проверить звук"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "voices",
+        "text": "Голоса",
+        "icon": "bell",
+        "tooltip": "Agent Voices: последняя реплика"
+      }
+    ],
+    "panels": [
+      {
+        "id": "agent-voices",
+        "title": "Голоса агентов",
+        "icon": "bell",
+        "entry": "core/settings.html"
+      }
+    ]
+  }
+}

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agent Voices</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--orca-background, Canvas);
+    --fg: var(--orca-foreground, CanvasText);
+    --muted: color-mix(in srgb, var(--fg) 55%, transparent);
+    --line: color-mix(in srgb, var(--fg) 14%, transparent);
+    --card: color-mix(in srgb, var(--fg) 4%, var(--bg));
+    --accent: #3d8bfd;
+    --danger: #e5484d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px; background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 15px; margin: 0; }
+  h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+  button, select, input[type=text] { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.icon { padding: 2px 7px; min-width: 28px; }
+  input[type=range] { accent-color: var(--accent); width: 110px; vertical-align: middle; }
+  input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; vertical-align: middle; margin: 0; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: -14px; background: var(--bg); padding: 10px 0; z-index: 2; border-bottom: 1px solid var(--line); }
+  .top .grow { flex: 1; }
+  .pct { display: inline-block; width: 36px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .event { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; background: var(--card); }
+  .event.off { opacity: .55; }
+  .event > .head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; }
+  .event .title { flex: 1; min-width: 120px; }
+  .event .key { color: var(--muted); font: 11px ui-monospace, monospace; margin-left: 4px; }
+  .badge { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .body { border-top: 1px solid var(--line); padding: 8px 10px 10px; display: none; }
+  .event.open .body { display: block; }
+  .file { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .file .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file.muted .name { text-decoration: line-through; color: var(--muted); }
+  .drop { border: 1px dashed var(--line); border-radius: 6px; padding: 8px; text-align: center; color: var(--muted); margin-top: 6px; cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--fg); }
+  textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; min-height: 44px; }
+  label.hint { color: var(--muted); font-size: 12px; display: block; margin: 8px 0 3px; }
+  #toast { position: fixed; left: 14px; right: 14px; bottom: 12px; padding: 8px 12px; border-radius: 8px; background: var(--fg); color: var(--bg); display: none; z-index: 5; }
+  #toast.error { background: var(--danger); color: #fff; }
+  .chev { transition: transform .15s; display: inline-block; }
+  .event.open .chev { transform: rotate(90deg); }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Agent Voices</h1>
+  <label class="row"><input type="checkbox" id="enabled" /> звуки включены</label>
+  <span class="grow"></span>
+  <label class="row">громкость <input type="range" id="volume" min="0" max="100" /> <span class="pct" id="volumePct"></span></label>
+</div>
+
+<h2>Пак</h2>
+<div class="box">
+  <div class="row">
+    <select id="pack"></select>
+    <input type="text" id="library" placeholder="папка с репликами (необязательно)" style="flex:1; min-width:180px" />
+    <button id="applyPack">Применить</button>
+  </div>
+  <div class="badge" id="packInfo" style="margin-top:6px"></div>
+</div>
+
+<h2>Голос системы</h2>
+<div class="box">
+  <label class="row"><input type="checkbox" id="ttsEnabled" /> говорить фразу, если у события нет звуков</label>
+  <div class="row" style="margin-top:6px">
+    <span class="badge">Windows</span><input type="text" id="voice" style="flex:1" />
+    <span class="badge">macOS</span><input type="text" id="macVoice" style="flex:1" />
+  </div>
+</div>
+
+<div id="events"></div>
+<div id="toast"></div>
+
+<script>
+const TOKEN = '__AGENT_VOICES_TOKEN__';
+const bridge = typeof window.orca === 'object' && window.orca && window.orca.plugin;
+async function call(method, params) {
+  if (bridge) return window.orca.plugin.request(method, params || {});
+  const r = await fetch('/api/' + method, { method: 'POST', headers: { 'content-type': 'application/json', 'x-token': TOKEN }, body: JSON.stringify(params || {}) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || String(r.status));
+  return j;
+}
+
+const GROUPS = [
+  ['Работа', ['ready', 'resume', 'prompt', 'done', 'done_long', 'all_done', 'goodbye']],
+  ['Ждёт тебя', ['permission', 'question', 'plan', 'idle', 'danger', 'interrupt']],
+  ['Лимиты и ошибки', ['limit', 'limit_reset', 'compact', 'auth', 'error', 'tool_fail']],
+  ['Git и тесты', ['commit', 'push', 'tests_pass', 'tests_fail']],
+  ['Воркспейсы, субагенты, прочее', ['workspace_new', 'workspace_gone', 'subagent_start', 'subagent_done', 'web', 'model_switch']],
+  ['Пасхалки', ['annoyed', 'night']],
+];
+
+let S = null;
+const open = new Set();
+const $ = (id) => document.getElementById(id);
+const el = (tag, props, ...kids) => {
+  const n = document.createElement(tag);
+  Object.assign(n, props || {});
+  for (const k of kids) n.append(k);
+  return n;
+};
+let toastTimer;
+function toast(text, isError) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = isError ? 'error' : '';
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.style.display = 'none'), isError ? 6000 : 2200);
+}
+async function run(method, params, okText) {
+  try {
+    const r = await call(method, params);
+    if (r && r.events) { S = r; render(); }
+    if (okText) toast(okText);
+    return r;
+  } catch (e) {
+    toast(e.message || String(e), true);
+  }
+}
+const debounced = {};
+function later(key, fn, ms) {
+  clearTimeout(debounced[key]);
+  debounced[key] = setTimeout(fn, ms || 250);
+}
+
+function renderTop() {
+  $('enabled').checked = S.enabled;
+  $('volume').value = Math.round(S.volume * 100);
+  $('volumePct').textContent = Math.round(S.volume * 100) + '%';
+  $('ttsEnabled').checked = S.tts.enabled;
+  if (document.activeElement !== $('voice')) $('voice').value = S.tts.voice || '';
+  if (document.activeElement !== $('macVoice')) $('macVoice').value = S.tts.macVoice || '';
+  const sel = $('pack');
+  const current = S.pack ? S.pack.id : '';
+  sel.replaceChildren(el('option', { value: '', textContent: 'Свои звуки (без пака)' }), ...S.packs.map((p) => el('option', { value: p.id, textContent: p.title })));
+  sel.value = current;
+  const info = S.packs.find((p) => p.id === sel.value);
+  $('packInfo').textContent = S.pack ? 'Активен: ' + S.pack.title + (info && info.description ? ' — ' + info.description : '') : 'Пак не выбран: звучат файлы из папок событий, иначе голос системы.';
+}
+
+function fileRow(ev, f) {
+  const row = el('div', { className: 'file' + (f.muted ? ' muted' : '') });
+  const on = el('input', { type: 'checkbox', checked: !f.muted, title: 'звучит' });
+  on.onchange = () => run('mute', { event: ev.key, name: f.name, muted: !on.checked });
+  const play = el('button', { className: 'icon', textContent: '▶', title: 'Прослушать' });
+  play.onclick = () => run('preview', { event: ev.key, name: f.name });
+  const del = el('button', { className: 'icon', textContent: '✕', title: 'Убрать в корзину' });
+  del.onclick = () => run('remove', { event: ev.key, name: f.name }, 'Файл убран в корзину ~/.agent-voices/trash');
+  row.append(on, el('span', { className: 'name', textContent: f.name, title: f.name }), play, del);
+  return row;
+}
+
+function upload(ev, files) {
+  for (const file of files) {
+    if (file.size > 20 * 1024 * 1024) { toast(file.name + ': больше 20 МБ', true); continue; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result).split(',')[1] || '';
+      run('add', { event: ev.key, name: file.name, data }, 'Добавлен ' + file.name);
+    };
+    reader.readAsDataURL(file);
+  }
+}
+
+function eventCard(ev) {
+  const card = el('div', { className: 'event' + (ev.enabled ? '' : ' off') + (open.has(ev.key) ? ' open' : '') });
+  const on = el('input', { type: 'checkbox', checked: ev.enabled, title: 'событие включено' });
+  on.onchange = () => run('update', { patch: { events: { [ev.key]: { enabled: on.checked } } } });
+  const title = el('span', { className: 'title' }, el('span', { className: 'chev', textContent: '›  ' }), ev.title, el('span', { className: 'key', textContent: ev.key }));
+  title.style.cursor = 'pointer';
+  title.onclick = () => { open.has(ev.key) ? open.delete(ev.key) : open.add(ev.key); card.classList.toggle('open'); };
+  const play = el('button', { className: 'icon', textContent: '▶', title: 'Прослушать событие' });
+  play.onclick = () => run('preview', { event: ev.key });
+  const pct = el('span', { className: 'pct', textContent: Math.round(ev.volume * 100) + '%' });
+  const vol = el('input', { type: 'range', min: 0, max: 100, value: Math.round(ev.volume * 100), title: 'громкость события' });
+  vol.oninput = () => {
+    pct.textContent = vol.value + '%';
+    later('vol-' + ev.key, () => run('update', { patch: { events: { [ev.key]: { volume: vol.value / 100 } } } }));
+  };
+  const active = ev.files.filter((f) => !f.muted).length;
+  const badge = el('span', { className: 'badge', textContent: ev.files.length ? active + '/' + ev.files.length + ' зв.' : 'голос' });
+  card.append(el('div', { className: 'head' }, on, title, badge, play, vol, pct));
+
+  const body = el('div', { className: 'body' });
+  for (const f of ev.files) body.append(fileRow(ev, f));
+  if (!ev.files.length) body.append(el('div', { className: 'badge', textContent: 'Файлов нет — скажет голос системы одну из фраз ниже.' }));
+  const picker = el('input', { type: 'file', multiple: true, accept: 'audio/*,.m4a,.ogg,.flac,.wav,.mp3,.aiff', hidden: true });
+  picker.onchange = () => upload(ev, picker.files);
+  const drop = el('div', { className: 'drop', textContent: 'Перетащи сюда звуки или нажми, чтобы выбрать' });
+  drop.onclick = () => picker.click();
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); upload(ev, e.dataTransfer.files); };
+  const phrases = el('textarea', { value: ev.phrases.join('\n') });
+  phrases.onchange = () => {
+    const list = phrases.value.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (list.length) run('update', { patch: { events: { [ev.key]: { phrases: list } } } }, 'Фразы сохранены');
+  };
+  body.append(drop, picker, el('label', { className: 'hint', textContent: 'Фразы для голоса системы, по одной в строке' }), phrases);
+  card.append(body);
+  return card;
+}
+
+function render() {
+  renderTop();
+  const byKey = Object.fromEntries(S.events.map((e) => [e.key, e]));
+  const root = $('events');
+  root.replaceChildren();
+  for (const [name, keys] of GROUPS) {
+    root.append(el('h2', { textContent: name }));
+    for (const k of keys) if (byKey[k]) root.append(eventCard(byKey[k]));
+  }
+}
+
+$('enabled').onchange = (e) => run('update', { patch: { enabled: e.target.checked } });
+$('volume').oninput = (e) => {
+  $('volumePct').textContent = e.target.value + '%';
+  later('master', () => run('update', { patch: { volume: e.target.value / 100 } }));
+};
+$('ttsEnabled').onchange = (e) => run('update', { patch: { tts: { enabled: e.target.checked } } });
+$('voice').onchange = (e) => run('update', { patch: { tts: { voice: e.target.value.trim() } } }, 'Голос сохранён');
+$('macVoice').onchange = (e) => run('update', { patch: { tts: { macVoice: e.target.value.trim() } } }, 'Голос сохранён');
+$('applyPack').onclick = async () => {
+  const id = $('pack').value;
+  if (!id) return toast('Выбери пак из списка', true);
+  const r = await run('pack', { id, library: $('library').value.trim() });
+  if (r) { S = r.settings; render(); toast('Пак применён, скопировано файлов: ' + r.copied + (r.missing.length ? ', не нашёл: ' + r.missing.length : '')); }
+};
+
+run('read');
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "name": "agent-voices",
+  "version": "1.0.0",
+  "description": "Звуки и голоса на события агента: закончил, ждёт тебя, коммит, тесты и другие. Навык «настрой голоса» открывает настройки.",
+  "author": {
+    "name": "agent-voices"
+  },
+  "license": "MIT",
+  "keywords": [
+    "sound",
+    "notifications",
+    "warcraft"
+  ],
+  "interface": {
+    "displayName": "Agent Voices",
+    "shortDescription": "Звуки и голоса на события агента",
+    "developerName": "agent-voices",
+    "category": "Productivity",
+    "capabilities": [
+      "Read"
+    ],
+    "defaultPrompt": [
+      "Открой настройки голосов",
+      "Сделай звуки тише",
+      "Выключи звук на коммит"
+    ]
+  },
+  "skills": "./skills/"
+}

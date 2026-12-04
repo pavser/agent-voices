@@ -1,0 +1,23 @@
+# never commit game audio
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.oga
+*.opus
+*.flac
+*.aac
+*.wma
+*.rar
+*.zip
+node_modules/
+
+# keep game archives and libraries out
+*.7z
+*.mpq
+*.w3x
+*.w3m
+*.mp4
+*.webm
+*.mka
+library/

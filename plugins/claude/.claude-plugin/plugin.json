@@ -1,0 +1,15 @@
+{
+  "name": "agent-voices",
+  "version": "1.0.0",
+  "description": "Звуки и голоса на события агента (закончил, ждёт тебя, лимит, коммит, тесты и ещё 25) и панель настроек /voices",
+  "author": {
+    "name": "agent-voices"
+  },
+  "license": "MIT",
+  "keywords": [
+    "sound",
+    "notifications",
+    "warcraft"
+  ],
+  "types": "./types/index.d.ts"
+}
