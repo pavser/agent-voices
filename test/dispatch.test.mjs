@@ -7,7 +7,13 @@ import { DEFAULT_CONFIG, EVENT_KEYS } from '../core/catalog.mjs';
 import { loadConfig, claim } from '../core/state.mjs';
 import { decide } from '../core/dispatch.mjs';
 
-const tmpHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agentvoices-'));
+// These tests check behaviour, not defaults: every event is switched on in their homes.
+const ALL_ON = { events: Object.fromEntries(EVENT_KEYS.map((k) => [k, { enabled: true }])) };
+const tmpHome = () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agentvoices-'));
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(ALL_ON));
+  return home;
+};
 const DAY = new Date(2026, 11, 5, 14, 0, 0).getTime();
 const S = 1000;
 
@@ -180,7 +186,7 @@ test('state.json: sessions older than a day are dropped on the next prompt', asy
 
 test('night window that crosses midnight: once per night, evening and after-midnight are the same night', () => {
   const home = tmpHome();
-  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ night: { fromHour: 22, toHour: 5 } }));
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ ...ALL_ON, night: { fromHour: 22, toHour: 5 } }));
   const cfg = loadConfig(home);
   const at = (d, h, m) => decide('prompt', { source: 'claude', sessionKey: 's', now: new Date(2026, 11, d, h, m).getTime() }, cfg, home);
   assert.equal(at(5, 21, 0), 'prompt');

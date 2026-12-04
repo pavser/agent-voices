@@ -5,10 +5,11 @@ export const PRIORITY_WAIT_MS = { high: 8000, normal: 3000, low: 0 };
 export const ORCA_DELAY_MS = 800;
 export const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg', '.oga', '.opus', '.flac', '.m4a', '.aac', '.wma', '.aiff', '.aif'];
 
-const ev = (title, group, priority, phrases, cooldownSec = 0) => ({ enabled: true, notify: false, volume: 1, title, group, priority, cooldownSec, phrases });
+const ev = (title, group, priority, phrases, cooldownSec = 0) => ({ enabled: false, notify: false, volume: 1, title, group, priority, cooldownSec, phrases });
 
-// Events that pop a system notification by default: the ones worth a look, not every step.
-const NOTIFY_BY_DEFAULT = ['done', 'done_long', 'all_done', 'permission', 'question', 'plan', 'idle', 'limit', 'auth', 'error', 'tests_fail', 'danger'];
+// On by default, with a sound and a notification: the agent finished, needs you, or hit a wall.
+// Every other event is off until switched on in the settings.
+export const KEY_EVENTS = ['done', 'done_long', 'all_done', 'permission', 'question', 'plan', 'limit', 'auth', 'error', 'tests_fail', 'danger'];
 
 export const DEFAULT_CONFIG = {
   enabled: true,
@@ -55,6 +56,6 @@ export const DEFAULT_CONFIG = {
   },
 };
 
-for (const key of NOTIFY_BY_DEFAULT) DEFAULT_CONFIG.events[key].notify = true;
+for (const key of KEY_EVENTS) Object.assign(DEFAULT_CONFIG.events[key], { enabled: true, notify: true });
 
 export const EVENT_KEYS = Object.keys(DEFAULT_CONFIG.events);

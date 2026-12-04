@@ -12,25 +12,20 @@ import { loadConfig } from '../core/state.mjs';
 const tmpHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'av-note-'));
 const DAY = new Date(2026, 11, 5, 14, 0, 0).getTime();
 
-test('catalog: notifications on, and on by default only for events that need a look', () => {
+const KEY_EVENTS = ['all_done', 'auth', 'danger', 'done', 'done_long', 'error', 'limit', 'permission', 'plan', 'question', 'tests_fail'];
+
+test('catalog: only key events are on by default, for sound and for notifications', () => {
   assert.equal(DEFAULT_CONFIG.notifications.enabled, true);
-  const on = Object.entries(DEFAULT_CONFIG.events).filter(([, e]) => e.notify).map(([k]) => k).sort();
-  assert.deepEqual(on, ['all_done', 'auth', 'danger', 'done', 'done_long', 'error', 'idle', 'limit', 'permission', 'plan', 'question', 'tests_fail']);
+  const keys = (field) => Object.entries(DEFAULT_CONFIG.events).filter(([, e]) => e[field]).map(([k]) => k).sort();
+  assert.deepEqual(keys('enabled'), KEY_EVENTS);
+  assert.deepEqual(keys('notify'), KEY_EVENTS);
 });
 
-test('describeNote: who, where, what event and which line', () => {
+test('describeNote: who and where in the title, the event in the body, never the sound', () => {
   const cfg = loadConfig(tmpHome());
-  const file = path.join('x', 'sounds', 'done', 'Горный Король - Ну всёёё.m4a');
-  assert.deepEqual(describeNote('done', { source: 'claude', where: 'agent-voices' }, { file }, cfg), {
-    title: 'Claude Code · agent-voices',
-    body: 'Закончил — «Ну всёёё» (Горный Король)',
-  });
-  assert.deepEqual(describeNote('permission', { source: 'codex', where: 'api' }, { text: 'Нужно твоё разрешение.' }, cfg), {
-    title: 'Codex · api',
-    body: 'Просит разрешения — «Нужно твоё разрешение.»',
-  });
-  assert.deepEqual(describeNote('all_done', { source: 'orca' }, null, cfg), { title: 'Orca', body: 'Закончили все агенты (Orca)' });
-  assert.deepEqual(describeNote('done', { source: 'claude' }, { file: path.join('s', 'ding.wav') }, cfg).body, 'Закончил — «ding»');
+  assert.deepEqual(describeNote('done', { source: 'claude', where: 'agent-voices' }, cfg), { title: 'Claude Code · agent-voices', body: 'Закончил' });
+  assert.deepEqual(describeNote('permission', { source: 'codex', where: 'api' }, cfg), { title: 'Codex · api', body: 'Просит разрешения' });
+  assert.deepEqual(describeNote('all_done', { source: 'orca' }, cfg), { title: 'Orca', body: 'Закончили все агенты (Orca)' });
 });
 
 test('notifyCommand: toast on Windows, notification centre on macOS, notify-send on Linux; text stays an argument', () => {

@@ -91,7 +91,7 @@ export async function dispatch(event, ctx = {}) {
     const ev = cfg.events[final];
     const item = ev.enabled || ctx.force ? pickSound(home, final, cfg) : null;
     const work = [];
-    if (!ctx.force && notifies(cfg, ev)) work.push(showNotification(describeNote(final, ctx, item, cfg)));
+    if (!ctx.force && notifies(cfg, ev)) work.push(showNotification(describeNote(final, ctx, cfg)));
     if (item) {
       work.push(
         play(item, cfg, PRIORITY_WAIT_MS[ev.priority] ?? 3000, home, cfg.volume * (ev.volume ?? 1)).then((ok) => {

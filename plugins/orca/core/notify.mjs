@@ -1,5 +1,5 @@
-// System notifications: who spoke (Claude Code, Codex, Orca), in which project, about what, and which
-// line played. Windows: a toast for the "Agent Voices" app; macOS: Notification Centre; Linux: notify-send.
+// System notifications: who spoke (Claude Code, Codex, Orca), in which project, and about what.
+// Windows: a toast for the "Agent Voices" app; macOS: Notification Centre; Linux: notify-send.
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -14,22 +14,10 @@ export function projectName(cwd) {
   return cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || undefined;
 }
 
-// "Горный Король - Ну всёёё.m4a" -> «Ну всёёё» (Горный Король); "ding.wav" -> «ding»
-function lineOf(item) {
-  if (!item) return '';
-  if (item.text) return `«${item.text}»`;
-  const name = path.basename(item.file, path.extname(item.file));
-  const at = name.indexOf(' - ');
-  return at > 0 ? `«${name.slice(at + 3)}» (${name.slice(0, at)})` : `«${name}»`;
-}
-
-// ctx: { source, where? }; item: what played ({ file } | { text }) or null when the sound is off.
-export function describeNote(event, ctx, item, cfg) {
+// ctx: { source, where? }. Title: who and where ("Claude Code · api"); body: what happened.
+export function describeNote(event, ctx, cfg) {
   const who = SOURCE_NAMES[ctx.source] ?? String(ctx.source ?? 'Agent Voices');
-  const title = ctx.where ? `${who} · ${ctx.where}` : who;
-  const what = cfg.events[event]?.title ?? event;
-  const line = lineOf(item);
-  return { title, body: line ? `${what} — ${line}` : what };
+  return { title: ctx.where ? `${who} · ${ctx.where}` : who, body: cfg.events[event]?.title ?? event };
 }
 
 export function notifyCommand(note, { platform = process.platform } = {}) {
