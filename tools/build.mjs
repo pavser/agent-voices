@@ -35,6 +35,13 @@ const codexHook = {
   timeout: 30,
 };
 const CODEX_EVENTS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'Stop', 'Interrupt', 'PermissionRequest', 'PreToolUse', 'PostToolUse', 'PreCompact', 'SubagentStart', 'SubagentStop'];
+// Codex caps these at 3 s (SessionEnd also always runs synchronously); the core hands their sound to a
+// background process, so the hook itself is done in well under a second.
+const CODEX_LIMITS = {
+  SessionEnd: { timeout: 3, async: undefined },
+  Interrupt: { timeout: 3 },
+};
+const codexHandler = (event) => JSON.parse(JSON.stringify({ ...codexHook, ...(CODEX_LIMITS[event] ?? {}) }));
 
 function hooksFile(entries, extra = {}) {
   const hooks = {};
@@ -49,7 +56,7 @@ function write(rel, content) {
 }
 
 write('plugins/claude/hooks/hooks.json', hooksFile(Object.entries(CLAUDE_EVENTS).map(([e, m]) => [e, m, claudeHook]), { modules: ['./register.tsx'] }));
-write('plugins/codex/hooks/hooks.json', hooksFile(CODEX_EVENTS.map((e) => [e, null, codexHook])));
+write('plugins/codex/hooks/hooks.json', hooksFile(CODEX_EVENTS.map((e) => [e, null, codexHandler(e)])));
 for (const plugin of ['claude', 'codex', 'orca']) {
   const target = path.join(root, 'plugins', plugin, 'core');
   fs.rmSync(target, { recursive: true, force: true });

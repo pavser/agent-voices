@@ -46,7 +46,31 @@ async function hook(source) {
   if (!event) return;
   const sessionKey = `${source}:${payload?.session_id ?? payload?.sessionId ?? 'default'}`;
   const detail = payload.tool_name ?? payload.notification_type ?? payload.error ?? payload.source ?? payload.reason ?? '';
-  await dispatch(event, { source, sessionKey, detail, where: projectName(payload.cwd) });
+  const ctx = { source, sessionKey, detail, where: projectName(payload.cwd) };
+  // Codex gives SessionEnd and Interrupt hooks 1-3 s and runs SessionEnd in the foreground: those
+  // hand the work to a background process and return at once. Every other hook (Stop, permission,
+  // tools) has time and waits for its sound, so it plays even if Codex ends the hook's process tree.
+  if (source === 'codex' && SHORT_CODEX_HOOKS.has(String(payload.hook_event_name).toLowerCase())) return inBackground(event, ctx);
+  await dispatch(event, ctx);
+}
+
+const SHORT_CODEX_HOOKS = new Set(['sessionend', 'interrupt']);
+
+function inBackground(event, ctx) {
+  const job = Buffer.from(JSON.stringify({ event, ctx }), 'utf8').toString('base64');
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'dispatch', job], {
+    detached: true,
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  child.on('error', (e) => log(homeDir(), `background dispatch failed to start: ${e.message}`));
+  child.unref();
+}
+
+// `dispatch <base64 {event, ctx}>`: what a Codex hook handed over, run here to the end.
+async function backgroundDispatch(job) {
+  const { event, ctx } = JSON.parse(Buffer.from(job, 'base64').toString('utf8'));
+  await dispatch(event, ctx);
 }
 
 function list() {
@@ -180,6 +204,7 @@ async function set(what, rest) {
 async function main() {
   const [mode, arg, ...rest] = process.argv.slice(2);
   if (mode === 'claude' || mode === 'codex') return hook(mode);
+  if (mode === 'dispatch') return backgroundDispatch(arg);
   if (mode === 'play') {
     const played = await dispatch(arg, { source: 'cli', force: true });
     console.log(played ? `played ${played}` : `unknown event: ${arg}. Try: ${EVENT_KEYS.join(', ')}`);
