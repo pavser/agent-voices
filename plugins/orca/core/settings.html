@@ -23,6 +23,7 @@
   button { cursor: pointer; }
   button:hover { border-color: var(--accent); }
   button.icon { padding: 2px 7px; min-width: 28px; }
+  button.bell.off { opacity: .45; }
   input[type=range] { accent-color: var(--accent); width: 110px; vertical-align: middle; }
   input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; vertical-align: middle; margin: 0; }
   .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: -14px; background: var(--bg); padding: 10px 0; z-index: 2; border-bottom: 1px solid var(--line); }
@@ -54,7 +55,8 @@
 <body>
 <div class="top">
   <h1>Agent Voices</h1>
-  <label class="row"><input type="checkbox" id="enabled" /> звуки включены</label>
+  <label class="row"><input type="checkbox" id="enabled" /> звуки</label>
+  <label class="row" title="Всплывающие уведомления системы: кто, в каком проекте и что прозвучало"><input type="checkbox" id="notifyAll" /> уведомления</label>
   <span class="grow"></span>
   <label class="row">громкость <input type="range" id="volume" min="0" max="100" /> <span class="pct" id="volumePct"></span></label>
 </div>
@@ -137,6 +139,7 @@ function later(key, fn, ms) {
 
 function renderTop() {
   $('enabled').checked = S.enabled;
+  $('notifyAll').checked = S.notifications.enabled;
   $('volume').value = Math.round(S.volume * 100);
   $('volumePct').textContent = Math.round(S.volume * 100) + '%';
   $('ttsEnabled').checked = S.tts.enabled;
@@ -176,11 +179,13 @@ function upload(ev, files) {
 
 function eventCard(ev) {
   const card = el('div', { className: 'event' + (ev.enabled ? '' : ' off') + (open.has(ev.key) ? ' open' : '') });
-  const on = el('input', { type: 'checkbox', checked: ev.enabled, title: 'событие включено' });
+  const on = el('input', { type: 'checkbox', checked: ev.enabled, title: 'звук события' });
   on.onchange = () => run('update', { patch: { events: { [ev.key]: { enabled: on.checked } } } });
   const title = el('span', { className: 'title' }, el('span', { className: 'chev', textContent: '›  ' }), ev.title, el('span', { className: 'key', textContent: ev.key }));
   title.style.cursor = 'pointer';
   title.onclick = () => { open.has(ev.key) ? open.delete(ev.key) : open.add(ev.key); card.classList.toggle('open'); };
+  const bell = el('button', { className: 'icon bell' + (ev.notify && S.notifications.enabled ? '' : ' off'), textContent: ev.notify ? '🔔' : '🔕', title: ev.notify ? 'Уведомление: вкл' : 'Уведомление: выкл' });
+  bell.onclick = () => run('update', { patch: { events: { [ev.key]: { notify: !ev.notify } } } });
   const play = el('button', { className: 'icon', textContent: '▶', title: 'Прослушать событие' });
   play.onclick = () => run('preview', { event: ev.key });
   const pct = el('span', { className: 'pct', textContent: Math.round(ev.volume * 100) + '%' });
@@ -191,7 +196,7 @@ function eventCard(ev) {
   };
   const active = ev.files.filter((f) => !f.muted).length;
   const badge = el('span', { className: 'badge', textContent: ev.files.length ? active + '/' + ev.files.length + ' зв.' : 'голос' });
-  card.append(el('div', { className: 'head' }, on, title, badge, play, vol, pct));
+  card.append(el('div', { className: 'head' }, on, title, badge, bell, play, vol, pct));
 
   const body = el('div', { className: 'body' });
   for (const f of ev.files) body.append(fileRow(ev, f));
@@ -225,6 +230,7 @@ function render() {
 }
 
 $('enabled').onchange = (e) => run('update', { patch: { enabled: e.target.checked } });
+$('notifyAll').onchange = (e) => run('update', { patch: { notifications: { enabled: e.target.checked } } });
 $('volume').oninput = (e) => {
   $('volumePct').textContent = e.target.value + '%';
   later('master', () => run('update', { patch: { volume: e.target.value / 100 } }));

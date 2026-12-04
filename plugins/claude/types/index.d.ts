@@ -4,6 +4,7 @@ export type VoicesEvent = {
   key: string
   title: string
   enabled: boolean
+  notify: boolean
   volume: number
   priority: string
   phrases: string[]
@@ -15,6 +16,7 @@ export type VoicesSettings = {
   enabled: boolean
   volume: number
   tts: { enabled: boolean; voice: string; macVoice: string }
+  notifications: { enabled: boolean }
   pack: { id: string; title: string } | null
   packs: { id: string; title: string; description: string }[]
   events: VoicesEvent[]

@@ -7,7 +7,7 @@
       "name": "agent-voices",
       "source": "./plugins/claude",
       "description": "Голоса Warcraft 3 на события агента",
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }

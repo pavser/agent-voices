@@ -159,7 +159,7 @@ export async function play(item, cfg, waitMs, home, volume = cfg.volume) {
   const release = await acquireVoice(home, waitMs);
   if (!release) {
     log(home, `busy, dropped ${item.file ?? item.text}`);
-    return false;
+    return null;
   }
   try {
     return await run(commandFor(item, cfg, { volume }));

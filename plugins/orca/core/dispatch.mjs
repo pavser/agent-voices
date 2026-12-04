@@ -1,5 +1,6 @@
 // From "this happened" to "say this": substitutions, cooldowns, de-duplication, playback.
 import { PRIORITY_WAIT_MS } from './catalog.mjs';
+import { describeNote, showNotification } from './notify.mjs';
 import { pickSound, play } from './player.mjs';
 import { claim, homeDir, loadConfig, log, updateState } from './state.mjs';
 
@@ -11,6 +12,7 @@ const localDay = (time) => {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
 const enabled = (cfg, key) => cfg.events[key] && cfg.events[key].enabled !== false;
+const notifies = (cfg, ev) => cfg.notifications?.enabled !== false && ev.notify === true;
 
 // Which night `now` belongs to, or null outside the window. A window across midnight (22 to 5)
 // is one night: its hours after midnight count as the evening before.
@@ -65,7 +67,7 @@ export function decide(event, ctx, cfg, home) {
   if (!cfg.enabled || !cfg.events[event]) return null;
   const final = substitute(event, ctx, cfg, home);
   const ev = cfg.events[final];
-  if (!ev || ev.enabled === false) return null;
+  if (!ev || (!ev.enabled && !notifies(cfg, ev))) return null;
   if (ev.cooldownSec > 0 && !claim(home, `event-${final}`, ev.cooldownSec * 1000, ctx.now)) return null;
   if (!claim(home, `group-${ev.group}`, (cfg.groupWindowSec ?? 4) * 1000, ctx.now)) return null;
   return final;
@@ -73,7 +75,8 @@ export function decide(event, ctx, cfg, home) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ctx: { source, sessionKey, delayMs?, force?, home? }. Never throws; returns what it played.
+// ctx: { source, sessionKey, where?, detail?, delayMs?, force?, home? }. force: play now, no gating and no
+// notification (a preview). Never throws; returns the event it acted on.
 export async function dispatch(event, ctx = {}) {
   const home = ctx.home ?? homeDir();
   try {
@@ -85,10 +88,18 @@ export async function dispatch(event, ctx = {}) {
     const detail = ctx.detail ? ` [${ctx.detail}]` : '';
     log(home, `${ctx.source ?? '?'} ${event}${detail}${final && final !== event ? ` -> ${final}` : ''}${final ? '' : ' (skip)'}`);
     if (!final) return null;
-    const item = pickSound(home, final, cfg);
-    if (!item) return final;
     const ev = cfg.events[final];
-    await play(item, cfg, PRIORITY_WAIT_MS[ev.priority] ?? 3000, home, cfg.volume * (ev.volume ?? 1));
+    const item = ev.enabled || ctx.force ? pickSound(home, final, cfg) : null;
+    const work = [];
+    if (!ctx.force && notifies(cfg, ev)) work.push(showNotification(describeNote(final, ctx, item, cfg)));
+    if (item) {
+      work.push(
+        play(item, cfg, PRIORITY_WAIT_MS[ev.priority] ?? 3000, home, cfg.volume * (ev.volume ?? 1)).then((ok) => {
+          if (ok === false) log(home, `play failed: ${item.file ?? item.text}`);
+        }),
+      );
+    }
+    await Promise.all(work);
     return final;
   } catch (e) {
     log(home, `error ${e?.stack ?? e}`);

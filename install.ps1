@@ -64,6 +64,14 @@ $ffplay = (Get-Command ffplay -ErrorAction SilentlyContinue).Source
 if ($ffplay) { Note "ffplay: $ffplay" } else { Note 'ffplay not found: files play through Windows MediaPlayer (wav, mp3, m4a, wma, flac).' }
 Note (Invoke-Native $node @((Join-Path $Root 'tools\setup-home.mjs'), $(if ($ffplay) { $ffplay } else { '' }))).Out
 
+Step 'Windows notifications'
+# Registers the app id the toasts are shown for, so they read "Agent Voices" (per user, HKCU only).
+$aumid = 'HKCU:\Software\Classes\AppUserModelId\AgentVoices'
+New-Item -Path $aumid -Force | Out-Null
+New-ItemProperty -Path $aumid -Name DisplayName -Value 'Agent Voices' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $aumid -Name ShowInSettings -Value 1 -PropertyType DWord -Force | Out-Null
+Note 'Toasts show as "Agent Voices". Turn them off per event in the settings, or in Windows Settings > System > Notifications.'
+
 if ($Pack) {
   Step "Pack $Pack"
   $argv = @((Join-Path $VoicesHome 'core\voices.mjs'), 'pack', $Pack)

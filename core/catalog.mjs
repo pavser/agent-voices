@@ -5,11 +5,15 @@ export const PRIORITY_WAIT_MS = { high: 8000, normal: 3000, low: 0 };
 export const ORCA_DELAY_MS = 800;
 export const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg', '.oga', '.opus', '.flac', '.m4a', '.aac', '.wma', '.aiff', '.aif'];
 
-const ev = (title, group, priority, phrases, cooldownSec = 0) => ({ enabled: true, volume: 1, title, group, priority, cooldownSec, phrases });
+const ev = (title, group, priority, phrases, cooldownSec = 0) => ({ enabled: true, notify: false, volume: 1, title, group, priority, cooldownSec, phrases });
+
+// Events that pop a system notification by default: the ones worth a look, not every step.
+const NOTIFY_BY_DEFAULT = ['done', 'done_long', 'all_done', 'permission', 'question', 'plan', 'idle', 'limit', 'auth', 'error', 'tests_fail', 'danger'];
 
 export const DEFAULT_CONFIG = {
   enabled: true,
   volume: 0.8,
+  notifications: { enabled: true },
   tts: { enabled: true, voice: 'Microsoft Irina Desktop', macVoice: 'Milena', rate: -1, volume: 100 },
   player: { ffplay: '' },
   groupWindowSec: 4,
@@ -50,5 +54,7 @@ export const DEFAULT_CONFIG = {
     night: ev('Первая задача после полуночи', 'prompt', 'normal', ['Ночная смена.']),
   },
 };
+
+for (const key of NOTIFY_BY_DEFAULT) DEFAULT_CONFIG.events[key].notify = true;
 
 export const EVENT_KEYS = Object.keys(DEFAULT_CONFIG.events);

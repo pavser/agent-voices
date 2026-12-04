@@ -47,6 +47,10 @@ if [ "$(uname)" = "Darwin" ] && ! say -v '?' | grep -q '^Milena'; then
   note 'Russian system voice Milena is not installed: System Settings > Accessibility > Spoken Content > System voice > Manage Voices.'
 fi
 
+if [ "$(uname)" = "Darwin" ]; then
+  note 'Notifications come from Script Editor (osascript): allow them in System Settings > Notifications if macOS asks.'
+fi
+
 if [ -n "$PACK" ]; then
   step "Pack $PACK"
   if [ -n "$LIBRARY" ]; then run node "$VOICES_HOME/core/voices.mjs" pack "$PACK" "$LIBRARY"; else run node "$VOICES_HOME/core/voices.mjs" pack "$PACK"; fi

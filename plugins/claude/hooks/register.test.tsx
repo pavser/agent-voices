@@ -4,6 +4,7 @@ const event = (key: string, title: string, volume: number, files: { name: string
   key,
   title,
   enabled: true,
+  notify: key !== 'ready',
   volume,
   priority: 'normal',
   phrases: ['Готово.'],
@@ -15,6 +16,7 @@ const SETTINGS = {
   enabled: true,
   volume: 0.8,
   tts: { enabled: true, voice: 'v', macVoice: 'm' },
+  notifications: { enabled: true },
   pack: null,
   packs: [{ id: 'warcraft3-ru', title: 'Warcraft III', description: '' }],
   events: [
@@ -47,11 +49,12 @@ test('/voices opens the pane; it lists work events and a press changes an event 
         events: current.events.map((ev: any) => (patch.events?.[ev.key] ? { ...ev, ...patch.events[ev.key] } : ev)),
       }
     }
-    return { value: { exitCode: 0, stdout: `${JSON.stringify({ ok: true, result: current })}\n`, stderr: '' } }
+    const ran = { exitCode: 0, stdout: `${JSON.stringify({ ok: true, result: current })}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+    return { value: ran } as any
   })
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const opened = await $.command.run({ command: 'voices' })
+  const opened = await $.command.run({ command: 'voices', args: '' } as any)
   expect(opened.text).toBe('Панель «Голоса агентов» открыта.')
   expect(calls[0]?.method).toBe('read')
 
@@ -61,6 +64,8 @@ test('/voices opens the pane; it lists work events and a press changes an event 
     expect((await ui.find({ type: 'Text', text: /зв\./ }))?.text).toBe('1/2 зв.')
     await ui.press({ key: 'up-done' })
     expect(calls.at(-1)).toEqual({ method: 'update', params: { patch: { events: { done: { volume: surface === 'terminal' ? 0.6 : 0.7 } } } } })
+    await ui.press({ key: 'bell-done' })
+    expect(calls.at(-1)).toEqual({ method: 'update', params: { patch: { events: { done: { notify: surface === 'terminal' ? false : true } } } } })
     await ui.unmount()
   }
 })

@@ -63,6 +63,8 @@ function sanitize(cfg, base) {
   if (!inRange(cfg.tts.volume, 0, 100)) cfg.tts.volume = base.tts.volume;
   if (!inRange(cfg.tts.rate, -10, 10)) cfg.tts.rate = base.tts.rate;
   for (const k of ['voice', 'macVoice']) if (typeof cfg.tts[k] !== 'string') cfg.tts[k] = base.tts[k];
+  cfg.notifications = isPlainObject(cfg.notifications) ? cfg.notifications : { ...base.notifications };
+  if (typeof cfg.notifications.enabled !== 'boolean') cfg.notifications.enabled = base.notifications.enabled;
   cfg.player = isPlainObject(cfg.player) ? cfg.player : { ...base.player };
   if (typeof cfg.player.ffplay !== 'string') cfg.player.ffplay = '';
   for (const k of ['groupWindowSec', 'doneLongSec']) if (!inRange(cfg[k], 0, 86400)) cfg[k] = base[k];
@@ -70,6 +72,7 @@ function sanitize(cfg, base) {
   for (const [key, b] of Object.entries(base.events)) {
     const e = isPlainObject(cfg.events?.[key]) ? cfg.events[key] : { ...b };
     if (typeof e.enabled !== 'boolean') e.enabled = b.enabled;
+    if (typeof e.notify !== 'boolean') e.notify = b.notify;
     if (!inRange(e.volume, 0, 1)) e.volume = b.volume;
     if (!['high', 'normal', 'low'].includes(e.priority)) e.priority = b.priority;
     if (typeof e.group !== 'string' || !e.group) e.group = b.group;

@@ -44,6 +44,7 @@ export function readSettings(home, { packsDir = packsDirOf(home) } = {}) {
     enabled: cfg.enabled,
     volume: cfg.volume,
     tts: { enabled: cfg.tts.enabled !== false, voice: cfg.tts.voice, macVoice: cfg.tts.macVoice },
+    notifications: { enabled: cfg.notifications.enabled },
     pack: isPlainObject(active) && active.id ? { id: active.id, title: active.title ?? active.id } : null,
     packs: listPacks(packsDir),
     events: EVENT_KEYS.map((key) => {
@@ -53,6 +54,7 @@ export function readSettings(home, { packsDir = packsDirOf(home) } = {}) {
         key,
         title: e.title,
         enabled: e.enabled,
+        notify: e.notify,
         volume: e.volume,
         priority: e.priority,
         phrases: e.phrases,
@@ -62,11 +64,15 @@ export function readSettings(home, { packsDir = packsDirOf(home) } = {}) {
   };
 }
 
-// patch: { enabled?, volume?, tts?: { enabled?, voice?, macVoice? }, events?: { [key]: { enabled?, volume?, phrases? } } }
+// patch: { enabled?, volume?, notifications?: { enabled? }, tts?: { enabled?, voice?, macVoice? },
+//         events?: { [key]: { enabled?, notify?, volume?, phrases? } } }
 export function updateSettings(home, patch = {}, opts = {}) {
   const cfg = readUserConfig(home);
   if (typeof patch.enabled === 'boolean') cfg.enabled = patch.enabled;
   if (inRange(patch.volume, 0, 1)) cfg.volume = patch.volume;
+  if (isPlainObject(patch.notifications) && typeof patch.notifications.enabled === 'boolean') {
+    cfg.notifications = { ...(isPlainObject(cfg.notifications) ? cfg.notifications : {}), enabled: patch.notifications.enabled };
+  }
   if (isPlainObject(patch.tts)) {
     const tts = isPlainObject(cfg.tts) ? cfg.tts : {};
     if (typeof patch.tts.enabled === 'boolean') tts.enabled = patch.tts.enabled;
@@ -78,6 +84,7 @@ export function updateSettings(home, patch = {}, opts = {}) {
       if (!EVENT_KEYS.includes(key) || !isPlainObject(p)) continue;
       const change = {};
       if (typeof p.enabled === 'boolean') change.enabled = p.enabled;
+      if (typeof p.notify === 'boolean') change.notify = p.notify;
       if (inRange(p.volume, 0, 1)) change.volume = p.volume;
       if (isPhraseList(p.phrases)) change.phrases = p.phrases.map((s) => s.trim());
       if (Object.keys(change).length) Object.assign(eventEntry(cfg, key), change);

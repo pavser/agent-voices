@@ -89,6 +89,7 @@ export const register: Register = on => {
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="row" gap={1} alignItems="center">
           <Button key="all" label={s.enabled ? 'Звуки: вкл' : 'Звуки: выкл'} onPress={act('update', { patch: { enabled: !s.enabled } })} />
+          <Button key="notify-all" label={s.notifications.enabled ? 'Уведомления: вкл' : 'Уведомления: выкл'} onPress={act('update', { patch: { notifications: { enabled: !s.notifications.enabled } } })} />
           <Text dimColor>громкость</Text>
           <Button key="vol-down" label="−" onPress={act('update', { patch: { volume: step(s.volume, -0.1) } })} />
           <Text tabular>{pct(s.volume)}</Text>
@@ -120,6 +121,7 @@ export const register: Register = on => {
                 <Button key={`on-${ev.key}`} label={ev.enabled ? '[x]' : '[ ]'} onPress={patchEvent(ev.key, { enabled: !ev.enabled })} />
                 <Text dimColor={!ev.enabled}>{ev.title}</Text>
                 <Text dimColor>{ev.files.length ? `${audible}/${ev.files.length} зв.` : 'голос'}</Text>
+                <Button key={`bell-${ev.key}`} label={ev.notify ? '🔔' : '🔕'} onPress={patchEvent(ev.key, { notify: !ev.notify })} />
                 <Button key={`play-${ev.key}`} label="▶" onPress={act('preview', { event: ev.key })} />
                 <Button key={`down-${ev.key}`} label="−" onPress={patchEvent(ev.key, { volume: step(ev.volume, -0.1) })} />
                 <Text tabular>{pct(ev.volume)}</Text>

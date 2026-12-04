@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { EVENT_KEYS } from './catalog.mjs';
 import { classify } from './classify.mjs';
 import { dispatch } from './dispatch.mjs';
+import { projectName } from './notify.mjs';
 import { handleRpc } from './rpc.mjs';
 import { startServer } from './server.mjs';
 import { readSettings } from './settings.mjs';
@@ -45,7 +46,7 @@ async function hook(source) {
   if (!event) return;
   const sessionKey = `${source}:${payload?.session_id ?? payload?.sessionId ?? 'default'}`;
   const detail = payload.tool_name ?? payload.notification_type ?? payload.error ?? payload.source ?? payload.reason ?? '';
-  await dispatch(event, { source, sessionKey, detail });
+  await dispatch(event, { source, sessionKey, detail, where: projectName(payload.cwd) });
 }
 
 function list() {
@@ -134,7 +135,9 @@ const USAGE = `usage: node voices.mjs <command>
   ui [--no-open]                       settings page (prints its address)
   set volume <0-100>                   master volume
   set on|off                           all sounds on or off
-  set <event> on|off                   one event on or off
+  set notify on|off                    system notifications on or off
+  set <event> on|off                   one event's sound on or off
+  set <event> notify on|off            one event's notification on or off
   set <event> volume <0-100>           one event's volume
   set <event> phrase <text>            what the system voice says when the event has no files
   pack <id> [library folder]           switch pack (and copy its lines from a library)
@@ -149,12 +152,15 @@ async function set(what, rest) {
     if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error(`volume must be 0-100, got ${v}`);
     return n / 100;
   };
+  const onOff = (v) => (v === 'on' ? true : v === 'off' ? false : undefined);
   let patch;
   if (what === 'volume') patch = { volume: percent(rest[0]) };
   else if (what === 'on' || what === 'off') patch = { enabled: what === 'on' };
+  else if (what === 'notify' && onOff(rest[0]) !== undefined) patch = { notifications: { enabled: onOff(rest[0]) } };
   else if (EVENT_KEYS.includes(what)) {
     const [field, ...value] = rest;
-    if (field === 'on' || field === 'off') patch = { events: { [what]: { enabled: field === 'on' } } };
+    if (onOff(field) !== undefined) patch = { events: { [what]: { enabled: onOff(field) } } };
+    else if (field === 'notify' && onOff(value[0]) !== undefined) patch = { events: { [what]: { notify: onOff(value[0]) } } };
     else if (field === 'volume') patch = { events: { [what]: { volume: percent(value[0]) } } };
     else if (field === 'phrase' && value.length) patch = { events: { [what]: { phrases: [value.join(' ')] } } };
   }
@@ -164,7 +170,11 @@ async function set(what, rest) {
   }
   const s = await handleRpc(home, 'update', { patch });
   const ev = s.events.find((e) => e.key === what);
-  console.log(ev ? `${ev.key}: ${ev.enabled ? 'вкл' : 'выкл'}, громкость ${Math.round(ev.volume * 100)}%, фраза «${ev.phrases[0]}»` : `Звуки ${s.enabled ? 'вкл' : 'выкл'}, громкость ${Math.round(s.volume * 100)}%`);
+  console.log(
+    ev
+      ? `${ev.key}: звук ${ev.enabled ? 'вкл' : 'выкл'}, уведомление ${ev.notify ? 'вкл' : 'выкл'}, громкость ${Math.round(ev.volume * 100)}%, фраза «${ev.phrases[0]}»`
+      : `Звуки ${s.enabled ? 'вкл' : 'выкл'}, уведомления ${s.notifications.enabled ? 'вкл' : 'выкл'}, громкость ${Math.round(s.volume * 100)}%`,
+  );
 }
 
 async function main() {

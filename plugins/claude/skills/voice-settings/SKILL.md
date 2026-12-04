@@ -30,7 +30,9 @@ its files by hand, and only what the user asked for.
 | what is set up now | `V list` |
 | louder / quieter overall | `V set volume <0-100>` |
 | all sounds off / on | `V set off` / `V set on` |
-| one event off / on | `V set <event> off` / `V set <event> on` |
+| one event's sound off / on | `V set <event> off` / `V set <event> on` |
+| pop-up notifications off / on | `V set notify off` / `V set notify on` |
+| one event's notification off / on | `V set <event> notify off` / `V set <event> notify on` |
 | one event louder / quieter | `V set <event> volume <0-100>` |
 | what the system voice says for an event | `V set <event> phrase <text>` |
 | hear an event | `V play <event>` |

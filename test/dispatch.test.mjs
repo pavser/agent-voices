@@ -72,7 +72,7 @@ test('claim: second claim inside the window loses, after the window wins', () =>
 
 test('decide: disabled event and global switch', () => {
   const home = tmpHome();
-  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ events: { done: { enabled: false } } }));
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ events: { done: { enabled: false, notify: false } } }));
   assert.equal(decide('done', { source: 'claude', sessionKey: 's', now: DAY }, loadConfig(home), home), null);
   assert.equal(decide('nonexistent', { source: 'claude', sessionKey: 's', now: DAY }, loadConfig(home), home), null);
   fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ enabled: false }));
